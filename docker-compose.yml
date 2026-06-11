@@ -1,0 +1,78 @@
+services:
+  zookeeper:
+    image: ${ZOOKEEPER_IMAGE}
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: ${ZOOKEEPER_PORT}
+      ZOOKEEPER_TICK_TIME: 2000
+    ports:
+      - "${ZOOKEEPER_PORT}:${ZOOKEEPER_PORT}"
+    healthcheck:
+      test: ["CMD", "nc", "-z", "localhost", "${ZOOKEEPER_PORT}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  kafka:
+    image: ${KAFKA_IMAGE}
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "${KAFKA_PORT}:${KAFKA_PORT}"
+    environment:
+      KAFKA_BROKER_ID: ${KAFKA_BROKER_ID}
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:${ZOOKEEPER_PORT}
+      KAFKA_ADVERTISED_LISTENERS: ${KAFKA_ADVERTISED_LISTENERS}
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics.sh --bootstrap-server kafka:${KAFKA_PORT} --list || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    volumes:
+      - kafka_data:/var/lib/kafka/data
+
+  producer:
+    build: 
+      context: ..
+      dockerfile: kafka_producer/Dockerfile
+    container_name: kafka_producer
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:${KAFKA_PORT}
+      ZMQ_SERVER_HOST: ${ZMQ_SERVER_HOST}
+      ZMQ_SERVER_PORT: ${ZMQ_SERVER_PORT}
+    ports:
+      - "${ZMQ_SERVER_PORT}:${ZMQ_SERVER_PORT}"
+    volumes:
+      - ..:/app
+      - ./producer_logs:/app/logs
+    command: ["python", "kafka_producer/src/main.py"]
+
+  consumer:
+    build: 
+      context: ..
+      dockerfile: kafka_consumer/Dockerfile
+    container_name: kafka_consumer
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_BOOTSTRAP_SERVERS: kafka:${KAFKA_PORT}
+      KAFKA_GROUP_ID: ${KAFKA_GROUP_ID}
+      ZMQ_SERVER_HOST: ${ZMQ_SERVER_HOST}
+      ZMQ_SERVER_PORT: ${ZMQ_SERVER_PORT}
+    volumes:
+      - ..:/app
+      - ./consumer_logs:/app/logs
+    command: ["python", "kafka_consumer/src/main.py"]
+
+volumes:
+  kafka_data:
+  producer_logs:
+  consumer_logs:

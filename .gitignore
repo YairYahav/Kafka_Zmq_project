@@ -1,0 +1,22 @@
+*$py.class
+# Docker
+*.log
+*.tmp
+
+# system / OS
+.DS_Store
+
+# environment files
+.env
+
+# node/python cache (if relevant)
+__pycache__/
+*.pyc
+
+# Docker volumes / runtime junk
+*.tar
+*.tar.gz
+
+# IDE
+.vscode/
+.idea/
